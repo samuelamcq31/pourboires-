@@ -62,7 +62,9 @@ nav button.on{color:var(--lagoon);box-shadow:inset 0 3px 0 var(--lagoon)}
 @media (prefers-reduced-motion:no-preference){#toast.on{animation:pop .25s ease-out}@keyframes pop{from{opacity:0;transform:scale(.96)}}}
 .lockbox{display:flex;flex-direction:column;align-items:center}
 .lockbox svg{width:72px;height:72px;color:var(--lagoon);margin-bottom:8px}
-.lockbox .big{font:800 52px/1.1 "Bricolage Grotesque",system-ui,sans-serif;margin:0 0 6px}
+.amount.two{margin:2px 0 8px}
+.amount.two input{font-size:48px}
+.lockbox .big{font:800 40px/1.15 "Bricolage Grotesque",system-ui,sans-serif;margin:0 0 6px}
 .row.tap{cursor:pointer}
 #sheet{position:fixed;inset:0;z-index:15;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center}
 #sheet[hidden]{display:none}
@@ -81,8 +83,9 @@ nav button.on{color:var(--lagoon);box-shadow:inset 0 3px 0 var(--lagoon)}
   <label class="datebtn"><span id="dlab"></span><input type="date" id="dt" aria-label="Choisir la date"></label>
   <div id="form">
    <h1 id="q">Combien de pourboires aujourd’hui ?</h1>
-   <div class="amount"><input id="amt" type="text" inputmode="decimal" placeholder="0" autocomplete="off" aria-label="Montant du pourboire"><span id="sym">€</span></div>
-   <div class="seg" role="group" aria-label="Devise"><button id="c-EUR" class="on">Euros €</button><button id="c-USD">Dollars $</button></div>
+   <div class="amount two"><input id="amt-eur" type="text" inputmode="decimal" placeholder="0" autocomplete="off" aria-label="Pourboires en euros"><span>€</span></div>
+   <div class="amount two"><input id="amt-usd" type="text" inputmode="decimal" placeholder="0" autocomplete="off" aria-label="Pourboires en dollars"><span>$</span></div>
+   <p class="small" style="margin:0">Remplissez l’une des deux monnaies, ou les deux.</p>
    <button class="btn main" id="save">Enregistrer</button>
    <button class="btn rest" id="rest">Jour de repos</button>
    <button class="link" id="cancel" hidden>Annuler la modification</button>
@@ -131,7 +134,9 @@ function pd(s){var p=s.split("-");return new Date(+p[0],+p[1]-1,+p[2])}
 function today(){return ymd(new Date())}
 function mondayOf(s){var d=pd(s);d.setDate(d.getDate()-((d.getDay()+6)%7));return ymd(d)}
 function fmt(n,c){return new Intl.NumberFormat("fr-FR",{style:"currency",currency:c,maximumFractionDigits:2}).format(n)}
-function val(e){if(!e||e.rest)return 0;var eur=e.cur==="EUR"?e.amount:e.amount/rate;return disp==="EUR"?eur:eur*rate}
+function parts(e){if(e.eur!==undefined||e.usd!==undefined)return [e.eur||0,e.usd||0];return e.cur==="USD"?[0,e.amount||0]:[e.amount||0,0]}
+function val(e){if(!e||e.rest)return 0;var p=parts(e),eur=p[0]+p[1]/rate;return disp==="EUR"?eur:eur*rate}
+function desc(e){if(e.rest)return "Jour de repos";var p=parts(e),o=[];if(p[0]||!p[1])o.push(fmt(p[0],"EUR"));if(p[1])o.push(fmt(p[1],"USD"));return o.join(" + ")}
 function money(n){return fmt(n,disp)}
 function lsSave(){try{localStorage.setItem(LS,JSON.stringify({entries:entries,rate:rate,disp:disp}))}catch(e){}}
 function lsLoad(){try{var o=JSON.parse(localStorage.getItem(LS)||"null");if(o){entries=o.entries||{};rate=o.rate||rate;disp=o.disp||disp}}catch(e){}}
@@ -142,7 +147,6 @@ function saveSettings(){lsSave();dbSet("settings",{rate:rate,disp:disp})}
 function show(msg){$("tmsg").textContent=msg;$("toast").classList.add("on");setTimeout(function(){$("toast").classList.remove("on")},1900)}
 $("toast").onclick=function(){$("toast").classList.remove("on")};
 function dlabel(s){return pd(s).toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"})}
-function setCur(c){cur=c;$("c-EUR").classList.toggle("on",c==="EUR");$("c-USD").classList.toggle("on",c==="USD");$("sym").textContent=c==="EUR"?"€":"$"}
 function refreshSaisie(){
  var t=today(),e=entries[sel],ed=editing===sel;
  $("dt").value=sel;$("dt").max=t;
@@ -151,7 +155,7 @@ function refreshSaisie(){
  $("form").hidden=locked;$("lock").hidden=!locked;
  if(locked){
   $("lockh").textContent=sel===t?"C’est noté pour aujourd’hui":"C’est noté pour ce jour";
-  $("lockinfo").textContent=e.rest?"Jour de repos":fmt(e.amount,e.cur);
+  $("lockinfo").textContent=e.rest?"Jour de repos":desc(e);
  }else{
   $("q").textContent=ed?"Modifier ce jour":(sel===t?"Combien de pourboires aujourd’hui ?":"Combien de pourboires ce jour-là ?");
   $("save").textContent=ed?"Enregistrer la modification":"Enregistrer";
@@ -160,18 +164,19 @@ function refreshSaisie(){
 }
 function startEdit(k){
  var e=entries[k];sel=k;editing=k;
- $("amt").value=e.rest?"":String(e.amount).replace(".",",");setCur(e.cur||"EUR");
+ var p=parts(e);$("amt-eur").value=!e.rest&&p[0]?String(p[0]).replace(".",","):"";$("amt-usd").value=!e.rest&&p[1]?String(p[1]).replace(".",","):"";
  tab("saisie");refreshSaisie();
 }
 function record(e){editing=null;entries[sel]=e;lsSave();dbSet("d-"+sel,e);render();refreshSaisie()}
+function num(id){var v=$(id).value.trim().replace(",",".");return v===""?0:parseFloat(v)}
+function clearAmts(){$("amt-eur").value="";$("amt-usd").value="";$("amt-eur").blur();$("amt-usd").blur()}
 $("save").onclick=function(){
- var n=parseFloat($("amt").value.replace(",","."));
- if(isNaN(n)||n<0){$("amt").focus();$("exist").textContent="Entrez un montant, par exemple 85 ou 42,50.";return}
- record({amount:Math.round(n*100)/100,cur:cur,rest:false});$("amt").value="";$("amt").blur();show("Pourboire du jour informé !");
+ var empty=$("amt-eur").value.trim()===""&&$("amt-usd").value.trim()==="",a=num("amt-eur"),b=num("amt-usd");
+ if(empty||isNaN(a)||isNaN(b)||a<0||b<0){$("amt-eur").focus();$("exist").textContent="Entrez un montant en € ou en $, par exemple 85 ou 42,50.";return}
+ record({eur:Math.round(a*100)/100,usd:Math.round(b*100)/100,rest:false});clearAmts();show("Pourboire du jour informé !");
 };
-$("rest").onclick=function(){record({amount:0,cur:cur,rest:true});$("amt").value="";$("amt").blur();show("Jour de repos noté !")};
-$("c-EUR").onclick=function(){setCur("EUR")};$("c-USD").onclick=function(){setCur("USD")};
-$("dt").onchange=function(){if($("dt").value){sel=$("dt").value;editing=null;$("amt").value="";refreshSaisie()}};
+$("rest").onclick=function(){record({eur:0,usd:0,rest:true});clearAmts();show("Jour de repos noté !")};
+$("dt").onchange=function(){if($("dt").value){sel=$("dt").value;editing=null;clearAmts();refreshSaisie()}};
 function group(kind){
  var g={};
  Object.keys(entries).forEach(function(k){
@@ -214,7 +219,7 @@ $("rate").onchange=function(){var r=parseFloat($("rate").value.replace(",","."))
 function openSheet(k){
  var e=entries[k];if(!e)return;sheetKey=k;delArmed=false;
  $("sh-del").textContent="Effacer ce jour";
- $("sh-date").textContent=dlabel(k);$("sh-val").textContent=e.rest?"Jour de repos":fmt(e.amount,e.cur);
+ $("sh-date").textContent=dlabel(k);$("sh-val").textContent=e.rest?"Jour de repos":desc(e);
  $("sheet").hidden=false;
 }
 var delArmed=false;
@@ -228,10 +233,10 @@ $("sh-del").onclick=function(){
  if(!delArmed){delArmed=true;$("sh-del").textContent="Confirmer l’effacement";return}
  delete entries[sheetKey];lsSave();dbDel("d-"+sheetKey);$("sheet").hidden=true;render();refreshSaisie();
 };
-$("cancel").onclick=function(){editing=null;$("amt").value="";refreshSaisie()};
+$("cancel").onclick=function(){editing=null;clearAmts();refreshSaisie()};
 function tab(t){["saisie","bilan"].forEach(function(n){$("v-"+n).classList.toggle("on",n===t);$("n-"+n).classList.toggle("on",n===t)});if(t==="bilan")render()}
 $("n-saisie").onclick=function(){tab("saisie")};$("n-bilan").onclick=function(){tab("bilan")};
-lsLoad();sel=today();$("rate").value=String(rate).replace(".",",");setCur("EUR");refreshSaisie();render();
+lsLoad();sel=today();$("rate").value=String(rate).replace(".",",");refreshSaisie();render();
 (async function(){
  try{
   if(!window.claude)return;
